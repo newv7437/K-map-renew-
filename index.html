@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>카르노 맵 인터랙티브 학습기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 추가적인 커스텀 스타일 (대부분의 스타일은 Tailwind 유틸리티 클래스로 처리) */
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        /* 테이블 셀 텍스트 드래그 방지 */
+        td {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen p-4 md:p-6">
+
+    <div class="max-w-6xl mx-auto space-y-6 md:space-y-8">
+        
+        <!-- Header Section -->
+        <header class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-2xl md:text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+                    카르노 맵 학습기
+                </h1>
+                <p class="text-slate-500 mt-1 text-sm md:text-base">칸을 클릭하여 상태(0 → 1 → X)를 변경하고 식이 간소화되는지 확인하세요.</p>
+            </div>
+
+            <!-- Variable Tabs -->
+            <div class="flex flex-wrap items-center gap-2 md:gap-3 bg-slate-100 p-1 rounded-lg" id="var-tabs">
+                <button onclick="setNumVars(2)" id="btn-var-2" class="px-4 py-2 rounded-md font-medium transition-all text-slate-500 hover:text-slate-700 hover:bg-slate-200">2변수</button>
+                <button onclick="setNumVars(3)" id="btn-var-3" class="px-4 py-2 rounded-md font-medium transition-all text-slate-500 hover:text-slate-700 hover:bg-slate-200">3변수</button>
+                <button onclick="setNumVars(4)" id="btn-var-4" class="px-4 py-2 rounded-md font-medium transition-all bg-white shadow-sm text-blue-600">4변수</button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 md:gap-8">
+            
+            <!-- Map Board Section -->
+            <div class="lg:col-span-7 bg-white rounded-2xl p-4 md:p-8 shadow-sm border border-slate-100 overflow-x-auto">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-lg md:text-xl font-semibold text-slate-700">맵 보드 (Map Board)</h2>
+                    <div class="flex gap-2">
+                        <button onclick="fillRandom()" class="px-3 py-1.5 text-xs md:text-sm bg-indigo-50 text-indigo-600 rounded hover:bg-indigo-100 font-medium transition-colors">랜덤 채우기</button>
+                        <button onclick="clearGrid()" class="px-3 py-1.5 text-xs md:text-sm bg-slate-100 text-slate-600 rounded hover:bg-slate-200 font-medium transition-colors">초기화</button>
+                    </div>
+                </div>
+
+                <!-- Grid Table Container -->
+                <div class="flex justify-center select-none overflow-x-auto" id="grid-container">
+                    <!-- 테이블이 동적으로 여기에 렌더링됩니다 -->
+                </div>
+                
+                <div class="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-100">
+                    <h3 class="text-sm font-semibold text-blue-800 mb-2">💡 팁</h3>
+                    <ul class="text-xs md:text-sm text-blue-700 space-y-1 md:space-y-1.5 list-disc list-inside">
+                        <li>칸을 클릭하면 <strong>0 → 1 → X</strong> 순서로 논리 상태가 변경됩니다.</li>
+                        <li><strong>X (Don't Care)</strong>는 식을 묶는 데 도움이 될 때만 1로 취급됩니다.</li>
+                        <li>인접한 1들은 2, 4, 8, 16개 단위로 가장 크게 자동으로 묶입니다.</li>
+                        <li>표의 위아래, 양 끝은 서로 연결되어 있습니다.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Results Section -->
+            <div class="lg:col-span-5 flex flex-col gap-6">
+                
+                <!-- Final Equation -->
+                <div class="bg-white rounded-2xl p-4 md:p-6 shadow-sm border border-slate-100">
+                    <h2 class="text-lg md:text-xl font-semibold text-slate-700 mb-4">최종 간소화 식</h2>
+                    <div id="final-equation" class="bg-slate-800 text-green-400 p-4 md:p-6 rounded-xl font-mono text-xl md:text-2xl overflow-x-auto shadow-inner whitespace-nowrap">
+                        F = 0
+                    </div>
+                </div>
+
+                <!-- Group Details -->
+                <div class="bg-white rounded-2xl p-4 md:p-6 shadow-sm border border-slate-100 flex-1">
+                    <h2 class="text-lg md:text-xl font-semibold text-slate-700 mb-4">묶음(Group) 상세 정보</h2>
+                    <div id="group-details" class="space-y-3">
+                        <!-- 그룹 리스트가 동적으로 여기에 렌더링됩니다 -->
+                        <div class="flex h-40 items-center justify-center text-slate-400 text-sm border-2 border-dashed border-slate-200 rounded-xl">
+                            맵에 1을 입력하면 묶음 정보가 나타납니다.
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 카르노 맵 설정 정보
+        const KMAP_CONFIGS = {
+            2: {
+                rowVars: 'A', colVars: 'B',
+                rows: ['0', '1'], cols: ['0', '1'],
+                matrix: [[0, 1], [2, 3]]
+            },
+            3: {
+                rowVars: 'A', colVars: 'BC',
+                rows: ['0', '1'], cols: ['00', '01', '11', '10'],
+                matrix: [[0, 1, 3, 2], [4, 5, 7, 6]]
+            },
+            4: {
+                rowVars: 'AB', colVars: 'CD',
+                rows: ['00', '01', '11', '10'], cols: ['00', '01', '11', '10'],
+                matrix: [
+                    [0, 1, 3, 2],
+                    [4, 5, 7, 6],
+                    [12, 13, 15, 14],
+                    [8, 9, 11, 10]
+                ]
+            }
+        };
+
+        // 그룹 표시용 색상 클래스 (Tailwind)
+        const GROUP_COLORS = [
+            { bg: 'bg-red-200', border: 'border-red-500', text: 'text-red-700', badge: 'bg-red-500' },
+            { bg: 'bg-blue-200', border: 'border-blue-500', text: 'text-blue-700', badge: 'bg-blue-500' },
+            { bg: 'bg-green-200', border: 'border-green-500', text: 'text-green-700', badge: 'bg-green-500' },
+            { bg: 'bg-purple-200', border: 'border-purple-500', text: 'text-purple-700', badge: 'bg-purple-500' },
+            { bg: 'bg-orange-200', border: 'border-orange-500', text: 'text-orange-700', badge: 'bg-orange-500' },
+            { bg: 'bg-pink-200', border: 'border-pink-500', text: 'text-pink-700', badge: 'bg-pink-500' },
+            { bg: 'bg-teal-200', border: 'border-teal-500', text: 'text-teal-700', badge: 'bg-teal-500' },
+            { bg: 'bg-indigo-200', border: 'border-indigo-500', text: 'text-indigo-700', badge: 'bg-indigo-500' },
+        ];
+
+        // 앱 상태 (State)
+        let numVars = 4;
+        let gridData = Array(16).fill(0);
+        let solvedGroups = [];
+
+        // 10진수 -> 2진수 변환
+        const toBin = (num, bits) => num.toString(2).padStart(bits, '0');
+
+        // Quine-McCluskey 알고리즘 (Don't Care 포함)
+        const solveKMap = (minterms, dontCares, varsCount) => {
+            if (minterms.length === 0) return [];
+            
+            const allTerms = [...minterms, ...dontCares].sort((a, b) => a - b);
+            if (allTerms.length === Math.pow(2, varsCount)) return [{ term: '-'.repeat(varsCount), minterms: allTerms }];
+
+            let currentLevel = allTerms.map(m => ({
+                term: toBin(m, varsCount),
+                minterms: [m],
+                used: false
+            }));
+
+            let primeImplicants = [];
+
+            // 묶기 단계
+            while (currentLevel.length > 0) {
+                let newTermsMap = new Map();
+                
+                for (let i = 0; i < currentLevel.length; i++) {
+                    for (let j = i + 1; j < currentLevel.length; j++) {
+                        let t1 = currentLevel[i].term;
+                        let t2 = currentLevel[j].term;
+                        
+                        let diffCount = 0;
+                        let diffIndex = -1;
+                        for (let k = 0; k < varsCount; k++) {
+                            if (t1[k] !== t2[k]) {
+                                diffCount++;
+                                diffIndex = k;
+                            }
+                        }
+
+                        if (diffCount === 1) {
+                            currentLevel[i].used = true;
+                            currentLevel[j].used = true;
+                            let newTerm = t1.substring(0, diffIndex) + '-' + t1.substring(diffIndex + 1);
+                            if (!newTermsMap.has(newTerm)) {
+                                newTermsMap.set(newTerm, {
+                                    term: newTerm,
+                                    minterms: [...new Set([...currentLevel[i].minterms, ...currentLevel[j].minterms])].sort((a,b) => a-b),
+                                    used: false
+                                });
+                            }
+                        }
+                    }
+                }
+
+                for (let t of currentLevel) {
+                    if (!t.used && !primeImplicants.some(pi => pi.term === t.term)) {
+                        primeImplicants.push(t);
+                    }
+                }
+                currentLevel = Array.from(newTermsMap.values());
+            }
+
+            // 필수 주항 및 Greedy 탐색
+            let essential = [];
+            let covered = new Set();
+            
+            for (let m of minterms) {
+                let coveringPIs = primeImplicants.filter(pi => pi.minterms.includes(m));
+                if (coveringPIs.length === 1) {
+                    if (!essential.includes(coveringPIs[0])) {
+                        essential.push(coveringPIs[0]);
+                        coveringPIs[0].minterms.forEach(c => {
+                            if (minterms.includes(c)) covered.add(c);
+                        });
+                    }
+                }
+            }
+
+            let result = [...essential];
+            let remainingPIs = primeImplicants.filter(pi => !essential.includes(pi));
+
+            while (covered.size < minterms.length && remainingPIs.length > 0) {
+                remainingPIs.sort((a, b) => {
+                    let aCover = a.minterms.filter(m => minterms.includes(m) && !covered.has(m)).length;
+                    let bCover = b.minterms.filter(m => minterms.includes(m) && !covered.has(m)).length;
+                    if (bCover !== aCover) return bCover - aCover;
+                    return (b.term.match(/-/g) || []).length - (a.term.match(/-/g) || []).length;
+                });
+
+                let bestPI = remainingPIs.shift();
+                let coversNew = bestPI.minterms.some(m => minterms.includes(m) && !covered.has(m));
+                if (coversNew) {
+                    result.push(bestPI);
+                    bestPI.minterms.forEach(m => {
+                        if (minterms.includes(m)) covered.add(m);
+                    });
+                }
+            }
+
+            return result;
+        };
+
+        // 이진 문자열을 논리식으로 변환 (예: 10-- -> AB')
+        const formatExpression = (term, varsCount) => {
+            if (!term.includes('0') && !term.includes('1')) return '1';
+            const vars = ['A', 'B', 'C', 'D'];
+            let res = [];
+            for (let i = 0; i < varsCount; i++) {
+                if (term[i] === '1') res.push(vars[i]);
+                if (term[i] === '0') res.push(vars[i] + "'");
+            }
+            return res.join('');
+        };
+
+        // UI 전체 업데이트 함수 (React의 렌더링 역할)
+        function updateUI() {
+            // 1. 최소항(minterms) 및 Don't Care 추출
+            let maxIdx = Math.pow(2, numVars);
+            let minterms = [];
+            let dontCares = [];
+            
+            for(let i=0; i<maxIdx; i++) {
+                if(gridData[i] === 1) minterms.push(i);
+                if(gridData[i] === 'X') dontCares.push(i);
+            }
+
+            // 2. 알고리즘 실행
+            solvedGroups = solveKMap(minterms, dontCares, numVars);
+
+            // 3. 탭 버튼 스타일 업데이트
+            [2, 3, 4].forEach(v => {
+                const btn = document.getElementById(`btn-var-${v}`);
+                if(v === numVars) {
+                    btn.className = "px-4 py-2 rounded-md font-medium transition-all bg-white shadow-sm text-blue-600";
+                } else {
+                    btn.className = "px-4 py-2 rounded-md font-medium transition-all text-slate-500 hover:text-slate-700 hover:bg-slate-200";
+                }
+            });
+
+            // 4. 표 그리기 (Board Render)
+            renderBoard();
+
+            // 5. 결과 그리기 (Equation & Details Render)
+            renderResults();
+        }
+
+        // 카르노 맵 테이블을 DOM에 생성
+        function renderBoard() {
+            const container = document.getElementById('grid-container');
+            const config = KMAP_CONFIGS[numVars];
+            
+            let html = `<table class="border-collapse">
+                <thead>
+                    <tr>
+                        <th class="border border-slate-300 p-0 relative w-16 h-16 md:w-20 md:h-20 bg-slate-50">
+                            <svg class="absolute top-0 left-0 w-full h-full text-slate-300" preserveAspectRatio="none" viewBox="0 0 100 100">
+                                <line x1="0" y1="0" x2="100" y2="100" stroke="currentColor" stroke-width="1" />
+                            </svg>
+                            <span class="absolute bottom-1.5 left-2 md:bottom-2 md:left-3 text-xs md:text-sm font-semibold text-slate-500">${config.rowVars}</span>
+                            <span class="absolute top-1.5 right-2 md:top-2 md:right-3 text-xs md:text-sm font-semibold text-slate-500">${config.colVars}</span>
+                        </th>`;
+            
+            // 열(Column) 헤더
+            config.cols.forEach(col => {
+                html += `<th class="border border-slate-300 w-16 h-12 md:w-20 md:h-12 bg-slate-50 text-slate-600 font-mono text-base md:text-lg">${col}</th>`;
+            });
+            html += `</tr></thead><tbody>`;
+
+            // 행(Row) 생성
+            config.rows.forEach((row, rIdx) => {
+                html += `<tr><th class="border border-slate-300 h-16 md:h-20 bg-slate-50 text-slate-600 font-mono text-base md:text-lg">${row}</th>`;
+                
+                config.cols.forEach((col, cIdx) => {
+                    const mIndex = config.matrix[rIdx][cIdx];
+                    const val = gridData[mIndex];
+                    
+                    // 현재 칸이 포함된 묶음(그룹) 찾기
+                    const myGroups = solvedGroups.map((g, idx) => ({ ...g, colorIdx: idx % GROUP_COLORS.length }))
+                                                 .filter(g => g.minterms.includes(mIndex));
+                    
+                    // 시각적 스타일 결정
+                    let cellBg = 'bg-slate-50';
+                    let textColor = 'text-slate-300';
+                    
+                    if (val === 1) {
+                        cellBg = 'bg-white';
+                        textColor = 'text-slate-800';
+                    } else if (val === 'X') {
+                        cellBg = 'bg-amber-50';
+                        textColor = 'text-amber-500';
+                    }
+                    
+                    // 그룹에 포함된 경우 해당 그룹의 색상으로 덮어씌움
+                    if (myGroups.length > 0) {
+                        cellBg = GROUP_COLORS[myGroups[0].colorIdx].bg;
+                        textColor = GROUP_COLORS[myGroups[0].colorIdx].text;
+                    }
+
+                    // 도트 마커 생성
+                    let dotsHtml = '';
+                    if (myGroups.length > 0) {
+                        dotsHtml = `<div class="absolute top-1 left-1 md:top-1.5 md:left-1.5 flex gap-1 flex-wrap w-full pr-2">`;
+                        myGroups.forEach(g => {
+                            const badgeColor = GROUP_COLORS[g.colorIdx].badge;
+                            dotsHtml += `<div class="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full ${badgeColor} shadow-sm"></div>`;
+                        });
+                        dotsHtml += `</div>`;
+                    }
+
+                    html += `
+                        <td onclick="toggleCell(${mIndex})" 
+                            class="border border-slate-300 relative cursor-pointer hover:brightness-95 transition-all w-16 h-16 md:w-20 md:h-20 text-center align-middle ${cellBg}">
+                            <span class="text-2xl md:text-3xl font-bold font-mono ${textColor}">${val}</span>
+                            <span class="absolute bottom-1 right-1 text-[10px] md:text-xs text-slate-400 font-mono opacity-60">m${mIndex}</span>
+                            ${dotsHtml}
+                        </td>
+                    `;
+                });
+                html += `</tr>`;
+            });
+            
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        // 결과식 및 그룹 정보 DOM에 렌더링
+        function renderResults() {
+            // 1. 최종 식
+            const finalEqStr = solvedGroups.length === 0 
+                ? '0' 
+                : solvedGroups.map(g => formatExpression(g.term, numVars)).join(' + ');
+            document.getElementById('final-equation').innerText = `F = ${finalEqStr}`;
+
+            // 2. 그룹 상세 리스트
+            const detailsContainer = document.getElementById('group-details');
+            if (solvedGroups.length === 0) {
+                detailsContainer.innerHTML = `
+                    <div class="flex h-32 md:h-40 items-center justify-center text-slate-400 text-sm border-2 border-dashed border-slate-200 rounded-xl">
+                        맵에 1을 입력하면 묶음 정보가 나타납니다.
+                    </div>`;
+            } else {
+                let html = '';
+                solvedGroups.forEach((group, idx) => {
+                    const color = GROUP_COLORS[idx % GROUP_COLORS.length];
+                    const eq = formatExpression(group.term, numVars);
+                    html += `
+                        <div class="flex items-center justify-between p-3 md:p-4 rounded-xl border ${color.border} ${color.bg} bg-opacity-30">
+                            <div class="flex items-center gap-3">
+                                <div class="w-4 h-4 rounded-full ${color.badge} shadow-sm"></div>
+                                <div>
+                                    <div class="font-mono text-base md:text-lg font-bold text-slate-800">${eq}</div>
+                                    <div class="text-xs md:text-sm text-slate-600 font-mono mt-0.5">
+                                        크기: ${group.minterms.length}칸 (m${group.minterms.join(', m')})
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                detailsContainer.innerHTML = html;
+            }
+        }
+
+        // 셀 클릭 시 상태 변경 (0 -> 1 -> X -> 0)
+        function toggleCell(index) {
+            if (gridData[index] === 0) gridData[index] = 1;
+            else if (gridData[index] === 1) gridData[index] = 'X';
+            else gridData[index] = 0;
+            updateUI();
+        }
+
+        // 변수 갯수 변경
+        function setNumVars(v) {
+            numVars = v;
+            clearGrid(); // 변수 갯수가 바뀌면 맵 초기화
+        }
+
+        // 모든 칸 초기화
+        function clearGrid() {
+            gridData = Array(16).fill(0);
+            updateUI();
+        }
+
+        // 무작위로 1과 X, 0 채우기
+        function fillRandom() {
+            const maxIdx = Math.pow(2, numVars);
+            for(let i=0; i<16; i++) {
+                if (i < maxIdx) {
+                    const rand = Math.random();
+                    // 10% 확률로 X, 30% 확률로 1, 나머지 60%는 0
+                    gridData[i] = rand > 0.9 ? 'X' : (rand > 0.6 ? 1 : 0); 
+                } else {
+                    gridData[i] = 0;
+                }
+            }
+            updateUI();
+        }
+
+        // 페이지 로드 시 초기 렌더링
+        window.onload = () => {
+            updateUI();
+        };
+    </script>
+</body>
+</html>
